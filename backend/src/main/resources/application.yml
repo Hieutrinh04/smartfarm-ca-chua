@@ -1,0 +1,30 @@
+server:
+  address: 0.0.0.0
+  port: 8085
+
+spring:
+  application:
+    name: smartfarm-cachua
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/smartfarm_cachua}
+    username: postgres
+    password: ${DB_PASSWORD:}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: false
+  thymeleaf:
+    cache: false
+    encoding: UTF-8
+
+smartfarm:
+  simulator:
+    enabled: false
+    interval-ms: 5000
+  esp32:
+    enabled: true
+    base-url: ${ESP32_BASE_URL:http://smartfarm-cachua.local}

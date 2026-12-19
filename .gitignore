@@ -1,0 +1,16 @@
+.pio/
+.vscode/
+.idea/
+target/
+build/
+.dart_tool/
+*.log
+*.bak*
+*.zip
+.env*
+secrets.h
+local.properties
+*.jks
+*.keystore
+*.iml
+*.ino.cpp

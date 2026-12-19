@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SmartFarm Cà Chua · Điều khiển IoT</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" th:href="@{/css/style.css}" />
+</head>
+<body>
+<div class="layout">
+  <!-- Sidebar Rail (collapses to bottom nav on <= 760px) -->
+  <aside class="side">
+    <div class="brand">
+      <div class="brand-icon" aria-hidden="true">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+          <circle cx="12" cy="14" r="7.5" fill="#e5482e"/>
+          <path d="M12 6.5C12 4.5 13.5 3 15.5 3M12 6.5C10.2 5.2 8.2 5.2 7 6.5M12 6.5C13.8 5.2 15.8 5.2 17 6.5" stroke="#7ce08c" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div>
+        <div class="brand-title">SmartFarm Cà Chua</div>
+        <div class="brand-sub">IoT Spring Boot · PostgreSQL</div>
+      </div>
+    </div>
+
+    <nav class="nav" aria-label="Điều hướng chính">
+      <a href="#tong-quan" data-section="tong-quan" class="active">
+        <span class="nav-icon">🏠</span>
+        <span>Tổng quan</span>
+      </a>
+      <a href="#dieu-khien" data-section="dieu-khien">
+        <span class="nav-icon">🎛️</span>
+        <span>Điều khiển</span>
+      </a>
+      <a href="#bieu-do" data-section="bieu-do">
+        <span class="nav-icon">📈</span>
+        <span>Biểu đồ</span>
+      </a>
+      <a href="#canh-bao" data-section="canh-bao">
+        <span class="nav-icon">⚠️</span>
+        <span>Cảnh báo</span>
+        <span id="navAlertBadge" class="badge" th:classappend="${unreadAlerts == 0} ? ' hidden'" th:text="${unreadAlerts}">3</span>
+      </a>
+      <a href="#raspberry" data-section="raspberry">
+        <span class="nav-icon">🍓</span>
+        <span>Raspberry Pi</span>
+      </a>
+      <a href="#cai-dat" data-section="cai-dat">
+        <span class="nav-icon">⚙️</span>
+        <span>Cài đặt</span>
+      </a>
+    </nav>
+
+    <div class="side-foot">
+      Hệ thống giám sát &amp; điều khiển nhà kính cà chua thông minh (ESP32 · Raspberry Pi · REST API).
+    </div>
+  </aside>
+
+  <!-- Main Workspace -->
+  <main class="main">
+    <!-- Persistent Top Header -->
+    <header class="topbar">
+      <div class="top-left">
+        <h1 th:text="${device.greenhouseName}">Nhà kính số 1</h1>
+        <div class="status-line">
+          <span id="onlineDot" class="dot" th:classappend="${!device.online} ? ' offline'"></span>
+          <span id="onlineText" th:text="${device.online} ? 'Trực tuyến, cập nhật vừa xong' : 'Mất kết nối ESP32'">Trực tuyến, cập nhật vừa xong</span>
+        </div>
+      </div>
+      <div class="mode-switch" role="group" aria-label="Chế độ điều khiển">
+        <button type="button" id="btnModeManual" class="mode-btn" th:classappend="${device.controlMode == 'MANUAL'} ? ' active'">Thủ công</button>
+        <button type="button" id="btnModeAuto" class="mode-btn" th:classappend="${device.controlMode == 'AUTO'} ? ' active'">Tự động</button>
+      </div>
+    </header>
+
+    <!-- 1. TỔNG QUAN -->
+    <section id="tong-quan" class="section active">
+      <div class="ov">
+        <!-- Animated SVG Greenhouse -->
+        <div class="card gh-card">
+          <div class="card-title">
+            <span>Mô phỏng trạng thái nhà kính</span>
+            <span id="ghModeLabel" class="muted-text" th:text="${device.controlMode == 'AUTO'} ? 'Đang tự điều khiển' : 'Đang điều khiển thủ công'">Đang tự điều khiển</span>
+          </div>
+          <svg id="ghSvg" class="gh-svg" viewBox="0 0 640 400" xmlns="http://www.w3.org/2000/svg"
+               th:classappend="${(actuators.lampOn ? ' lamp-on' : '') + (actuators.fanOn ? ' fan-on' : '') + (actuators.mistOn ? ' mist-on' : '') + (actuators.pumpOn ? ' pump-on' : '')}">
+            <!-- Sky / Frame -->
+            <path d="M40 150 L320 38 L600 150 L600 355 L40 355 Z" fill="none" stroke="#2d7a46" stroke-width="4" opacity="0.55"/>
+            <line x1="180" y1="94" x2="180" y2="355" stroke="#2d7a46" stroke-width="2" opacity="0.22"/>
+            <line x1="320" y1="38" x2="320" y2="355" stroke="#2d7a46" stroke-width="2" opacity="0.22"/>
+            <line x1="460" y1="94" x2="460" y2="355" stroke="#2d7a46" stroke-width="2" opacity="0.22"/>
+
+            <!-- Heating Lamp -->
+            <g class="lamp">
+              <polygon class="lamp-glow" points="320,88 215,310 425,310" fill="#f2ad00" opacity="0.22"/>
+              <line x1="320" y1="42" x2="320" y2="76" stroke="#475569" stroke-width="3"/>
+              <path d="M294 84 Q320 64 346 84 Z" fill="#334155"/>
+              <circle class="lamp-bulb" cx="320" cy="88" r="10" fill="#94a3b8"/>
+            </g>
+
+            <!-- Misting Nozzles & Particles -->
+            <line x1="130" y1="126" x2="510" y2="126" stroke="#0284c7" stroke-width="3" opacity="0.55"/>
+            <g class="mist-group" fill="#38bdf8">
+              <circle cx="170" cy="144" r="3"/><circle cx="182" cy="158" r="2.5"/><circle cx="160" cy="162" r="2.5"/>
+              <circle cx="270" cy="146" r="3"/><circle cx="282" cy="160" r="2.5"/><circle cx="260" cy="164" r="2.5"/>
+              <circle cx="370" cy="144" r="3"/><circle cx="382" cy="158" r="2.5"/><circle cx="360" cy="162" r="2.5"/>
+              <circle cx="470" cy="146" r="3"/><circle cx="482" cy="160" r="2.5"/><circle cx="460" cy="164" r="2.5"/>
+            </g>
+
+            <!-- Exhaust Fan (right wall) -->
+            <g class="fan">
+              <circle cx="548" cy="142" r="34" fill="#1e293b" opacity="0.18" stroke="#2d7a46" stroke-width="2.5"/>
+              <g class="fan-blades" fill="#2d7a46">
+                <ellipse cx="548" cy="122" rx="6" ry="15"/>
+                <ellipse cx="548" cy="162" rx="6" ry="15"/>
+                <ellipse cx="528" cy="142" rx="15" ry="6"/>
+                <ellipse cx="568" cy="142" rx="15" ry="6"/>
+                <circle cx="548" cy="142" r="6" fill="#0f172a"/>
+              </g>
+            </g>
+
+            <!-- Irrigation Water Tank & Drip Pipe -->
+            <rect x="54" y="246" width="46" height="86" rx="8" fill="#0ea5e9" opacity="0.25" stroke="#0284c7" stroke-width="2.5"/>
+            <rect x="56" y="274" width="42" height="56" rx="6" fill="#0ea5e9" opacity="0.5"/>
+            <line x1="100" y1="316" x2="565" y2="316" stroke="#0284c7" stroke-width="4" opacity="0.65"/>
+            <g class="drip-group" fill="#0284c7">
+              <circle cx="170" cy="326" r="3.5"/><circle cx="260" cy="326" r="3.5"/>
+              <circle cx="350" cy="326" r="3.5"/><circle cx="440" cy="326" r="3.5"/>
+              <circle cx="520" cy="326" r="3.5"/>
+            </g>
+
+            <!-- Soil Bed -->
+            <rect x="115" y="332" width="465" height="24" rx="10" fill="#6b4423" opacity="0.85"/>
+
+            <!-- Tomato Plants -->
+            <g fill="#2b7a3d">
+              <path d="M170 332 L170 250 M170 290 Q148 276 144 260 M170 280 Q192 268 196 252" stroke="#2b7a3d" stroke-width="5" stroke-linecap="round" fill="none"/>
+              <circle cx="154" cy="285" r="7" fill="#d33a23"/><circle cx="185" cy="272" r="6.5" fill="#d33a23"/>
+
+              <path d="M265 332 L265 240 M265 288 Q242 272 238 254 M265 274 Q288 260 292 244" stroke="#2b7a3d" stroke-width="5" stroke-linecap="round" fill="none"/>
+              <circle cx="249" cy="278" r="7.5" fill="#d33a23"/><circle cx="281" cy="264" r="7" fill="#d33a23"/>
+
+              <path d="M365 332 L365 246 M365 292 Q342 278 338 260 M365 278 Q388 266 392 250" stroke="#2b7a3d" stroke-width="5" stroke-linecap="round" fill="none"/>
+              <circle cx="350" cy="284" r="7" fill="#d33a23"/><circle cx="380" cy="268" r="7" fill="#d33a23"/>
+
+              <path d="M465 332 L465 252 M465 294 Q444 280 440 264 M465 280 Q488 268 492 254" stroke="#2b7a3d" stroke-width="5" stroke-linecap="round" fill="none"/>
+              <circle cx="450" cy="286" r="7" fill="#d33a23"/><circle cx="480" cy="274" r="6.5" fill="#d33a23"/>
+            </g>
+          </svg>
+
+          <div class="hw-chips" style="grid-template-columns: repeat(5, 1fr);">
+            <div id="chipLamp" class="hw-chip lamp" th:classappend="${actuators.lampOn} ? ' on'" th:text="${actuators.lampOn} ? 'Đèn sưởi: chạy' : 'Đèn sưởi: tắt'">Đèn sưởi: tắt</div>
+            <div id="chipFan" class="hw-chip" th:classappend="${actuators.fanOn} ? ' on'" th:text="${actuators.fanOn} ? 'Quạt: chạy' : 'Quạt: tắt'">Quạt: chạy</div>
+            <div id="chipPump" class="hw-chip" th:classappend="${actuators.pumpOn} ? ' on'" th:text="${actuators.pumpOn} ? 'Bơm: chạy' : 'Bơm: tắt'">Bơm: tắt</div>
+            <div id="chipMist" class="hw-chip" th:classappend="${actuators.mistOn} ? ' on'" th:text="${actuators.mistOn} ? 'Phun sương: chạy' : 'Phun sương: tắt'">Phun sương: chạy</div>
+            <div id="chipWindow" class="hw-chip" th:classappend="${actuators.windowOpen} ? ' on'" th:text="${actuators.windowOpen} ? 'Cửa sổ: mở' : 'Cửa sổ: đóng'">Cửa sổ: đóng</div>
+          </div>
+        </div>
+
+        <!-- 3 Sensor Gauge Cards -->
+        <div class="gauges">
+          <div class="card">
+            <div class="gauge-head">
+              <span class="gauge-label">NHIỆT ĐỘ (°C)</span>
+              <span id="tempStatus" class="status-chip">Bình thường</span>
+            </div>
+            <div id="tempVal" class="gauge-val" th:text="${#numbers.formatDecimal(reading.temperature, 1, 1) + ' °C'}">30,2 °C</div>
+            <div class="gauge-track-wrap">
+              <div class="gauge-track track-temp"></div>
+              <div id="tempLowTick" class="gauge-tick" style="left: 16.6%"></div>
+              <div id="tempHighTick" class="gauge-tick" style="left: 66.6%"></div>
+              <div id="tempPin" class="gauge-pin" style="left: 67%"></div>
+              <div class="gauge-ticks-labels">
+                <span>10°C</span>
+                <span id="tempThreshText" th:text="'Ngưỡng: ' + ${thresholds.tempLow} + ' – ' + ${thresholds.tempHigh} + '°C'">Ngưỡng: 18 – 30°C</span>
+                <span>40°C</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="gauge-head">
+              <span class="gauge-label">ĐỘ ẨM KHÔNG KHÍ (%)</span>
+              <span id="humStatus" class="status-chip">Bình thường</span>
+            </div>
+            <div id="humVal" class="gauge-val" th:text="${#numbers.formatDecimal(reading.airHumidity, 1, 0) + ' %'}">74 %</div>
+            <div class="gauge-track-wrap">
+              <div class="gauge-track track-hum"></div>
+              <div id="humLowTick" class="gauge-tick" style="left: 18%"></div>
+              <div id="humHighTick" class="gauge-tick" style="left: 30%"></div>
+              <div id="humPin" class="gauge-pin" style="left: 55%"></div>
+              <div class="gauge-ticks-labels">
+                <span>0%</span>
+                <span id="humThreshText" th:text="'Ngưỡng: ' + ${thresholds.airHumidityLow} + ' – ' + ${thresholds.airHumidityHigh} + '%'">Ngưỡng: 65 – 75%</span>
+                <span>100%</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="gauge-head">
+              <span class="gauge-label">ĐỘ ẨM ĐẤT (%)</span>
+              <span id="soilStatus" class="status-chip">Bình thường</span>
+            </div>
+            <div id="soilVal" class="gauge-val" th:text="${#numbers.formatDecimal(reading.soilMoisture, 1, 0) + ' %'}">66 %</div>
+            <div class="gauge-track-wrap">
+              <div class="gauge-track track-soil"></div>
+              <div id="soilLowTick" class="gauge-tick" style="left: 55.5%"></div>
+              <div id="soilHighTick" class="gauge-tick" style="left: 83.3%"></div>
+              <div id="soilPin" class="gauge-pin" style="left: 62%"></div>
+              <div class="gauge-ticks-labels">
+                <span>10%</span>
+                <span id="soilThreshText" th:text="'Ngưỡng: ' + ${thresholds.soilDry} + ' – ' + ${thresholds.soilWet} + '%'">Ngưỡng: 55 – 72%</span>
+                <span>100%</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Row: AI Leaf Diagnosis & Latest Device Notification -->
+      <div class="row2">
+        <div class="card">
+          <div class="card-title">
+            <span>AI kiểm tra lá cà chua</span>
+            <span id="leafMeta" class="muted-text" th:text="${leaf.bedLocation}">Luống 3</span>
+          </div>
+          <div id="leafBadge" class="ai-badge" th:classappend="${leaf.healthy} ? ' healthy'" th:text="${leaf.diseaseName + ' · ' + leaf.confidence + '%'}">Nhiễm nấm · 87%</div>
+          <p id="leafRec" class="muted-text" th:text="${leaf.recommendation}">Ngắt bỏ lá bệnh, giảm độ ẩm, tăng thông gió.</p>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>Thông báo mới nhất từ thiết bị</span>
+            <span id="latestMsgTime" class="muted-text">vừa xong</span>
+          </div>
+          <p id="latestMsgText" style="font-size: 14.5px; font-weight: 500;" th:text="${device.latestMessage}">Tự động tắt hệ thống làm khô đất.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. ĐIỀU KHIỂN -->
+    <section id="dieu-khien" class="section">
+      <div id="autoInfoBanner" class="banner info" th:classappend="${device.controlMode != 'AUTO'} ? ' hidden'">
+        ℹ️ Chế độ <strong>Tự động</strong> đang điều khiển theo ngưỡng. Chuyển sang <strong>Thủ công</strong> ở thanh trên để tự bật tắt thiết bị.
+      </div>
+      <div id="wrongActionBanner" class="banner warn hidden"></div>
+
+      <div class="ctl">
+        <div id="card-heating" class="card ctl-card" th:classappend="${device.controlMode == 'AUTO'} ? ' disabled'">
+          <div>
+            <div class="ctl-name">Làm ấm</div>
+            <div class="ctl-sub">Đèn sưởi nhà kính</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="sw-heating" data-system="heating" th:checked="${actuators.heatingOn}" th:disabled="${device.controlMode == 'AUTO'}" />
+            <span class="slider-toggle"></span>
+          </label>
+        </div>
+
+        <div id="card-cooling" class="card ctl-card" th:classappend="${device.controlMode == 'AUTO'} ? ' disabled'">
+          <div>
+            <div class="ctl-name">Làm mát</div>
+            <div class="ctl-sub">Quạt và phun sương</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="sw-cooling" data-system="cooling" th:checked="${actuators.coolingOn}" th:disabled="${device.controlMode == 'AUTO'}" />
+            <span class="slider-toggle"></span>
+          </label>
+        </div>
+
+        <div id="card-watering" class="card ctl-card" th:classappend="${device.controlMode == 'AUTO'} ? ' disabled'">
+          <div>
+            <div class="ctl-name">Tưới</div>
+            <div class="ctl-sub">Máy bơm nước</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="sw-watering" data-system="watering" th:checked="${actuators.wateringOn}" th:disabled="${device.controlMode == 'AUTO'}" />
+            <span class="slider-toggle"></span>
+          </label>
+        </div>
+
+        <div id="card-soilDrying" class="card ctl-card" th:classappend="${device.controlMode == 'AUTO'} ? ' disabled'">
+          <div>
+            <div class="ctl-name">Làm khô đất</div>
+            <div class="ctl-sub">Quạt thông gió + Cửa sổ SG90</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="sw-soilDrying" data-system="soilDrying" th:checked="${actuators.soilDryingOn}" th:disabled="${device.controlMode == 'AUTO'}" />
+            <span class="slider-toggle"></span>
+          </label>
+        </div>
+
+        <div id="card-humidifying" class="card ctl-card" th:classappend="${device.controlMode == 'AUTO'} ? ' disabled'">
+          <div>
+            <div class="ctl-name">Tạo ẩm</div>
+            <div class="ctl-sub">Phun sương khi độ ẩm KK thấp (&lt; ngưỡng thấp)</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="sw-humidifying" data-system="humidifying" th:checked="${actuators.humidifyingOn}" th:disabled="${device.controlMode == 'AUTO'}" />
+            <span class="slider-toggle"></span>
+          </label>
+        </div>
+
+        <div id="card-ventilating" class="card ctl-card" th:classappend="${device.controlMode == 'AUTO'} ? ' disabled'">
+          <div>
+            <div class="ctl-name">Thông gió giảm ẩm</div>
+            <div class="ctl-sub">Quạt + Cửa sổ khi độ ẩm KK cao (&gt; ngưỡng cao)</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="sw-ventilating" data-system="ventilating" th:checked="${actuators.ventilatingOn}" th:disabled="${device.controlMode == 'AUTO'}" />
+            <span class="slider-toggle"></span>
+          </label>
+        </div>
+      </div>
+
+      <div class="stop-row">
+        <button type="button" id="btnStopAll" class="btn btn-danger">Tắt tất cả</button>
+        <span class="muted-text">Ngắt khẩn cấp toàn bộ thiết bị và chuyển về chế độ Thủ công.</span>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Thiết bị đang chạy</div>
+        <div class="hw-chips" style="grid-template-columns: repeat(5, 1fr);">
+          <div id="ctlLamp" class="hw-chip lamp" th:classappend="${actuators.lampOn} ? ' on'" th:text="${actuators.lampOn} ? 'Đèn sưởi: chạy' : 'Đèn sưởi: tắt'">Đèn sưởi: tắt</div>
+          <div id="ctlFan" class="hw-chip" th:classappend="${actuators.fanOn} ? ' on'" th:text="${actuators.fanOn} ? 'Quạt: chạy' : 'Quạt: tắt'">Quạt: chạy</div>
+          <div id="ctlPump" class="hw-chip" th:classappend="${actuators.pumpOn} ? ' on'" th:text="${actuators.pumpOn} ? 'Bơm: chạy' : 'Bơm: tắt'">Bơm: tắt</div>
+          <div id="ctlMist" class="hw-chip" th:classappend="${actuators.mistOn} ? ' on'" th:text="${actuators.mistOn} ? 'Phun sương: chạy' : 'Phun sương: tắt'">Phun sương: chạy</div>
+          <div id="ctlWindow" class="hw-chip" th:classappend="${actuators.windowOpen} ? ' on'" th:text="${actuators.windowOpen} ? 'Cửa sổ: mở' : 'Cửa sổ: đóng'">Cửa sổ: đóng</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. BIỂU ĐỒ -->
+    <section id="bieu-do" class="section">
+      <div class="pills" id="chartRangePills">
+        <button type="button" class="pill active" data-range="live">Trực tiếp</button>
+        <button type="button" class="pill" data-range="24h">24 giờ</button>
+        <button type="button" class="pill" data-range="7d">7 ngày</button>
+      </div>
+
+      <div class="charts">
+        <div class="card">
+          <div class="card-title">Nhiệt độ (°C)</div>
+          <div id="metaTempChart" class="chart-meta">Đang tải dữ liệu...</div>
+          <svg id="svgTempChart" class="chart-svg" viewBox="0 0 500 190"></svg>
+        </div>
+        <div class="card">
+          <div class="card-title">Độ ẩm không khí (%)</div>
+          <div id="metaHumChart" class="chart-meta">Đang tải dữ liệu...</div>
+          <svg id="svgHumChart" class="chart-svg" viewBox="0 0 500 190"></svg>
+        </div>
+        <div class="card">
+          <div class="card-title">Độ ẩm đất (%)</div>
+          <div id="metaSoilChart" class="chart-meta">Đang tải dữ liệu...</div>
+          <svg id="svgSoilChart" class="chart-svg" viewBox="0 0 500 190"></svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. CẢNH BÁO -->
+    <section id="canh-bao" class="section">
+      <div class="alerts-bar">
+        <div class="pills" id="alertFilterPills" style="margin-bottom:0;">
+          <button type="button" class="pill active" data-cat="ALL">Tất cả</button>
+          <button type="button" class="pill" data-cat="THRESHOLD">Vượt ngưỡng</button>
+          <button type="button" class="pill" data-cat="WRONG_ACTION">Thao tác sai</button>
+          <button type="button" class="pill" data-cat="LEAF_DISEASE">Bệnh lá</button>
+        </div>
+        <button type="button" id="btnMarkAllRead" class="btn btn-secondary">Đánh dấu đã đọc</button>
+      </div>
+      <ul id="alertList" class="alert-list">
+        <li th:each="a : ${alerts}" class="alert-item" th:classappend="${!a.read} ? ' new'">
+          <div class="alert-ico" th:classappend="${a.category}" th:text="${a.category == 'THRESHOLD' ? '!' : (a.category == 'WRONG_ACTION' ? '⚠' : '🍃')}">!</div>
+          <div class="alert-body">
+            <div class="alert-top">
+              <span class="alert-title" th:text="${a.title}">Cảnh báo</span>
+              <span class="alert-time" th:text="${#temporals.format(a.createdAt, 'HH:mm dd-MM')}">16:00</span>
+            </div>
+            <div class="alert-desc" th:text="${a.description}">Chi tiết</div>
+          </div>
+        </li>
+      </ul>
+    </section>
+
+    <!-- 5. RASPBERRY PI (#raspberry) -->
+    <section id="raspberry" class="section">
+      <div class="pi-grid">
+        <!-- Left: Live Camera Stream + AI Leaf Diagnosis -->
+        <div class="pi-main">
+          <div class="card">
+            <div class="card-title">
+              <span>📷 Camera trực tiếp (Raspberry Pi)</span>
+              <span id="piLiveBadge" class="pi-live-badge" th:classappend="${raspberryPiConnected} ? ' online'" th:text="${raspberryPiConnected ? 'TRỰC TUYẾN' : 'NGOẠI TUYẾN'}">NGOẠI TUYẾN</span>
+            </div>
+
+            <div class="pi-cam-box">
+              <img id="piStreamImg" class="pi-cam-img hidden" alt="Camera trực tiếp Raspberry Pi" />
+              <div id="piCamPlaceholder" class="pi-cam-placeholder">
+                <div class="pi-cam-ico">🍓</div>
+                <div id="piCamPlaceholderTitle" style="font-weight:700; font-size:15px;">Chưa có luồng Camera từ Raspberry Pi</div>
+                <div id="piCamPlaceholderSub" class="muted-text" style="font-size:13px; max-width:440px;">
+                  Chạy <code>detect_pi.py --web http://&lt;IP_MAY_TINH&gt;:8080 --serve 8000</code> trên Raspberry Pi, ảnh YOLO (<code>latest.jpg</code>) sẽ tự động hiển thị tại đây.
+                </div>
+              </div>
+            </div>
+
+            <div class="pi-actions">
+              <button type="button" id="btnPiCapture" class="btn btn-primary">📸 Chụp &amp; Soi bệnh lá</button>
+              <button type="button" id="btnPiReloadStream" class="btn btn-secondary">🔄 Tải lại Camera</button>
+              <button type="button" id="btnPiDemoCapture" class="btn btn-secondary">🧪 Chụp mẫu thử</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">
+              <span>🍃 Kết quả AI nhận diện bệnh lá gần nhất</span>
+              <span id="piLeafMeta" class="muted-text" th:text="${leaf.bedLocation}">Luống 3</span>
+            </div>
+            <div id="piLeafBadge" class="ai-badge" th:classappend="${leaf.healthy} ? ' healthy'" th:text="${leaf.diseaseName + ' · ' + leaf.confidence + '%'}">Lá khỏe mạnh · 96%</div>
+            <p id="piLeafRec" class="muted-text" th:text="${leaf.recommendation}">Tiếp tục duy trì chế độ chăm sóc hiện tại.</p>
+          </div>
+        </div>
+
+        <!-- Right: Raspberry Pi System Metrics + Connection Config -->
+        <div class="pi-side">
+          <div class="card">
+            <div class="card-title">
+              <span>🍓 Trạng thái Raspberry Pi</span>
+              <span id="piStatusText" class="muted-text" th:text="${raspberryPiConnected ? 'Đang kết nối' : 'Chờ kết nối'}">Chờ kết nối</span>
+            </div>
+
+            <div class="pi-metrics">
+              <div class="pi-metric">
+                <span class="pi-metric-label">Nhiệt độ CPU</span>
+                <strong id="piCpuTemp" th:text="${#numbers.formatDecimal(raspberryPi.cpuTemp, 1, 1) + ' °C'}">0,0 °C</strong>
+              </div>
+              <div class="pi-metric">
+                <span class="pi-metric-label">CPU</span>
+                <strong id="piCpuUsage" th:text="${#numbers.formatDecimal(raspberryPi.cpuUsage, 1, 0) + ' %'}">0 %</strong>
+              </div>
+              <div class="pi-metric">
+                <span class="pi-metric-label">RAM</span>
+                <strong id="piMemUsage" th:text="${#numbers.formatDecimal(raspberryPi.memoryUsage, 1, 0) + ' %'}">0 %</strong>
+              </div>
+            </div>
+
+            <div class="kv-list" style="margin-top:12px;">
+              <div class="kv-row"><span class="kv-k">Thiết bị</span><span id="piDeviceName" class="kv-v" th:text="${raspberryPi.deviceName}">Raspberry Pi Camera AI</span></div>
+              <div class="kv-row"><span class="kv-k">Hostname</span><span id="piHostname" class="kv-v" th:text="${raspberryPi.hostname}">raspberrypi.local</span></div>
+              <div class="kv-row"><span class="kv-k">Địa chỉ IP</span><span id="piIp" class="kv-v" th:text="${raspberryPi.ipAddress}">192.168.1.60</span></div>
+              <div class="kv-row"><span class="kv-k">Camera</span><span id="piCameraReady" class="kv-v" th:text="${raspberryPi.cameraReady ? 'Sẵn sàng' : 'Chưa kích hoạt'}">Chưa kích hoạt</span></div>
+              <div class="kv-row"><span class="kv-k">Model AI</span><span id="piAiModel" class="kv-v" th:text="${raspberryPi.aiModel}">TomatoLeaf-Vision v1.0</span></div>
+              <div class="kv-row"><span class="kv-k">Hoạt động</span><span id="piUptime" class="kv-v">0 ngày 0 giờ</span></div>
+              <div class="kv-row"><span class="kv-k">API Heartbeat</span><span class="kv-v" style="font-size:12px;">POST /api/v1/raspberry/heartbeat</span></div>
+            </div>
+            <p id="piLatestNote" class="muted-text" style="margin-top:10px; font-size:13px;" th:text="${raspberryPi.latestNote}">Chưa có tín hiệu từ Raspberry Pi.</p>
+          </div>
+
+          <form id="piConfigForm" class="card">
+            <div class="card-title">Cấu hình kết nối Raspberry Pi</div>
+            <div class="pi-form-row">
+              <label for="inpPiName">Tên thiết bị</label>
+              <input type="text" id="inpPiName" class="pi-input" th:value="${raspberryPi.deviceName}" placeholder="Raspberry Pi Camera AI" />
+            </div>
+            <div class="pi-form-row">
+              <label for="inpPiIp">Địa chỉ IP Raspberry Pi</label>
+              <input type="text" id="inpPiIp" class="pi-input" th:value="${raspberryPi.ipAddress}" placeholder="192.168.1.60" />
+            </div>
+            <div class="pi-form-row">
+              <label for="inpPiStreamUrl">Link Camera Stream (MJPEG)</label>
+              <input type="text" id="inpPiStreamUrl" class="pi-input" th:value="${raspberryPi.streamUrl}" placeholder="http://192.168.1.60:5000/video_feed" />
+            </div>
+            <div class="set-actions" style="margin-top:12px;">
+              <button type="submit" class="btn btn-primary">Lưu cấu hình Pi</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. CÀI ĐẶT (#cai-dat) -->
+    <section id="cai-dat" class="section">
+      <div class="set">
+        <!-- Left: 6 Automation Thresholds -->
+        <form id="thresholdForm" class="card">
+          <div class="card-title">Ngưỡng điều khiển tự động</div>
+
+          <div class="thresh-item">
+            <div class="thresh-row">
+              <label for="num-tempHigh">Nhiệt độ cao</label>
+              <div class="num-wrap">
+                <input type="number" id="num-tempHigh" min="22" max="40" step="0.5" th:value="${thresholds.tempHigh}" />
+                <span class="unit">°C</span>
+              </div>
+            </div>
+            <input type="range" id="rng-tempHigh" min="22" max="40" step="0.5" th:value="${thresholds.tempHigh}" />
+            <div class="thresh-hint">Vượt ngưỡng: bật làm mát · Mặc định 30 °C · Khoảng 22–40</div>
+          </div>
+
+          <div class="thresh-item">
+            <div class="thresh-row">
+              <label for="num-tempLow">Nhiệt độ thấp</label>
+              <div class="num-wrap">
+                <input type="number" id="num-tempLow" min="5" max="25" step="0.5" th:value="${thresholds.tempLow}" />
+                <span class="unit">°C</span>
+              </div>
+            </div>
+            <input type="range" id="rng-tempLow" min="5" max="25" step="0.5" th:value="${thresholds.tempLow}" />
+            <div class="thresh-hint">Dưới ngưỡng: bật đèn sưởi · Mặc định 18 °C · Khoảng 5–25</div>
+          </div>
+
+          <div class="thresh-item">
+            <div class="thresh-row">
+              <label for="num-soilDry">Đất khô</label>
+              <div class="num-wrap">
+                <input type="number" id="num-soilDry" min="30" max="80" step="1" th:value="${thresholds.soilDry}" />
+                <span class="unit">%</span>
+              </div>
+            </div>
+            <input type="range" id="rng-soilDry" min="30" max="80" step="1" th:value="${thresholds.soilDry}" />
+            <div class="thresh-hint">Dưới ngưỡng: bật bơm tưới · Mặc định 55 % · Khoảng 30–80</div>
+          </div>
+
+          <div class="thresh-item">
+            <div class="thresh-row">
+              <label for="num-soilWet">Đất ướt</label>
+              <div class="num-wrap">
+                <input type="number" id="num-soilWet" min="60" max="100" step="1" th:value="${thresholds.soilWet}" />
+                <span class="unit">%</span>
+              </div>
+            </div>
+            <input type="range" id="rng-soilWet" min="60" max="100" step="1" th:value="${thresholds.soilWet}" />
+            <div class="thresh-hint">Vượt ngưỡng: bật quạt + cửa sổ thông gió làm khô đất · Mặc định 72 % · Khoảng 60–100</div>
+          </div>
+
+          <div class="thresh-item">
+            <div class="thresh-row">
+              <label for="num-airHumidityLow">Độ ẩm không khí thấp</label>
+              <div class="num-wrap">
+                <input type="number" id="num-airHumidityLow" min="30" max="85" step="1" th:value="${thresholds.airHumidityLow}" />
+                <span class="unit">%</span>
+              </div>
+            </div>
+            <input type="range" id="rng-airHumidityLow" min="30" max="85" step="1" th:value="${thresholds.airHumidityLow}" />
+            <div class="thresh-hint">Dưới ngưỡng: bật phun sương tạo ẩm · Mặc định 65 % · Khoảng 30–85</div>
+          </div>
+
+          <div class="thresh-item">
+            <div class="thresh-row">
+              <label for="num-airHumidityHigh">Độ ẩm không khí cao</label>
+              <div class="num-wrap">
+                <input type="number" id="num-airHumidityHigh" min="50" max="98" step="1" th:value="${thresholds.airHumidityHigh}" />
+                <span class="unit">%</span>
+              </div>
+            </div>
+            <input type="range" id="rng-airHumidityHigh" min="50" max="98" step="1" th:value="${thresholds.airHumidityHigh}" />
+            <div class="thresh-hint">Vượt ngưỡng: bật quạt + cửa sổ thông gió giảm ẩm · Mặc định 75 % · Khoảng 50–98</div>
+          </div>
+
+          <div class="set-actions">
+            <button type="submit" class="btn btn-primary">Lưu ngưỡng</button>
+            <button type="button" id="btnResetThresholds" class="btn btn-secondary">Khôi phục mặc định</button>
+          </div>
+        </form>
+
+        <!-- Right: ESP32 Info + Demo Triggers -->
+        <div class="set-side">
+          <div class="card">
+            <div class="card-title">Thiết bị ESP32</div>
+            <div class="kv-list">
+              <div class="kv-row"><span class="kv-k">Nguồn dữ liệu</span><span id="espSource" class="kv-v" th:text="${esp32HardwareConnected ? 'ESP32 thật (đang kết nối)' : (simulatorEnabled ? 'Đang chạy giả lập' : 'Chờ ESP32 thật')}">Đang chạy giả lập</span></div>
+              <div class="kv-row"><span class="kv-k">API ESP32</span><span class="kv-v" style="font-size:12px;">POST /api/v1/esp32/telemetry</span></div>
+              <div class="kv-row"><span class="kv-k">Tên mạng</span><span id="espHost" class="kv-v" th:text="${device.hostname}">smartfarm-cachua.local</span></div>
+              <div class="kv-row"><span class="kv-k">Địa chỉ IP</span><span id="espIp" class="kv-v" th:text="${device.ipAddress}">192.168.1.50</span></div>
+              <div class="kv-row"><span class="kv-k">WiFi</span><span id="espWifi" class="kv-v" th:text="${device.wifiRssi + ' dBm (tốt)'}">-58 dBm (tốt)</span></div>
+              <div class="kv-row"><span class="kv-k">Hoạt động</span><span id="espUptime" class="kv-v">3 ngày 5 giờ</span></div>
+              <div class="kv-row"><span class="kv-k">Firmware</span><span id="espFw" class="kv-v" th:text="${device.firmwareVersion}">v2.1</span></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">Chạy thử demo &amp; Nguồn ESP32</div>
+            <div class="demo-row">
+              <div>
+                <div style="font-weight:600; font-size:14px;">Giả lập cảm biến ESP32</div>
+                <div class="muted-text" style="font-size:12.5px;">Tắt khi kết nối mạch ESP32 thật</div>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="swSimulator" th:checked="${simulatorEnabled}" />
+                <span class="slider-toggle"></span>
+              </label>
+            </div>
+            <div class="demo-row">
+              <div>
+                <div style="font-weight:600; font-size:14px;">Giả lập mất kết nối</div>
+                <div class="muted-text" style="font-size:12.5px;">Kiểm tra trạng thái ngoại tuyến ESP32</div>
+              </div>
+              <button type="button" id="btnToggleConn" class="btn btn-secondary" th:text="${device.online} ? 'Ngắt' : 'Kết nối lại'">Ngắt</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- Emergency Stop Confirmation Modal -->
+<div id="stopModal" class="modal-backdrop" role="dialog" aria-modal="true">
+  <div class="modal-box">
+    <h3 style="font-size:17px; margin-bottom:8px;">Tắt tất cả hệ thống?</h3>
+    <p class="muted-text">Đèn sưởi, quạt, bơm nước và phun sương sẽ dừng ngay lập tức và chuyển về chế độ Thủ công.</p>
+    <div class="modal-actions">
+      <button type="button" id="btnCancelStop" class="btn btn-secondary">Huỷ</button>
+      <button type="button" id="btnConfirmStop" class="btn btn-danger">Tắt tất cả</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div id="toast" class="toast"></div>
+
+<script th:src="@{/js/dashboard.js}"></script>
+</body>
+</html>
